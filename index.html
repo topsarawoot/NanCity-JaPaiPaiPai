@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102e30">
-<title>เมืองน่าน จะไปไปไป • Free Style</title>
+<title>เมืองน่าน จะไปไปไป • Free Style • City Tour</title>
 <link rel="icon" href="icons/wheel.svg">
 <link rel="stylesheet" href="js/game/game.css">
 </head>
@@ -13,13 +13,13 @@
   <canvas id="street" aria-label="เมืองน่านสามมิติ แตะถนนเพื่อไป ลากเพื่อมองรอบตัว"></canvas>
   <section id="home">
     <div class="brand">
-      <div class="ribbon"><i data-icon="bike"></i> FREE STYLE</div>
+      <div class="ribbon"><i data-icon="bike"></i> FREE STYLE<span> · CITY TOUR</span></div>
       <h1>เมืองน่าน <strong>จะไปไปไป</strong></h1>
     </div>
     <button id="how" class="round" aria-label="วิธีเล่น" data-icon="help"></button>
     <div class="start">
       <div class="quick">
-        <button id="pick"><img alt="" id="avatar"><span id="hero">แมวส้ม</span><i data-icon="down"></i></button>
+        <button id="pick"><img alt="" id="avatar"><span id="hero">นักปั่น</span><i data-icon="down"></i></button>
         <button id="pin"><i data-icon="pin"></i><span id="origin">ข่วงเมืองน่าน</span><i data-icon="down"></i></button>
       </div>
       <button id="play" class="primary" disabled><i data-icon="bike"></i><span>เริ่มปั่น</span><i data-icon="forward"></i></button>
@@ -52,6 +52,13 @@
     </div>
     <div id="tip">แตะถนนเพื่อไป • แตะซ้ำเพื่อเร่ง</div>
   </section>
+  <section id="photo" aria-label="ถ่ายภาพวิว ลากเพื่อเปลี่ยนมุม" hidden>
+    <button class="round" id="zoomOut" data-icon="minus" aria-label="ซูมออก"></button>
+    <output id="zoomRead" aria-live="polite">1×</output>
+    <button class="round" id="zoomIn" data-icon="plus" aria-label="ซูมเข้า"></button>
+    <button class="primary" id="shoot" aria-label="บันทึกภาพ PNG"><i data-icon="camera"></i> ถ่าย</button>
+    <button class="round" id="photoExit" data-icon="close" aria-label="ออกจากกล้อง"></button>
+  </section>
   <div id="note" role="status" aria-live="polite" hidden></div>
   <dialog id="dialog" aria-labelledby="heading">
     <header><h2 id="heading"></h2><button class="round" id="close" aria-label="ปิด" data-icon="close"></button></header>
@@ -65,7 +72,10 @@
 <script src="js/game/glb.js"></script>
 <script src="js/game/chibi.js"></script>
 <script src="js/game/nature.js"></script>
+<script src="js/game/materials.js"></script>
+<script src="js/game/phakong.js"></script>
 <script src="js/game/scenery.js"></script>
+<script src="js/game/rider.js"></script>
 <script src="js/game/bike.js"></script>
 <script src="js/game/world.js"></script>
 <script src="js/game/map.js"></script>

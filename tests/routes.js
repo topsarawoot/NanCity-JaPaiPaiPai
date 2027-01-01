@@ -4,6 +4,28 @@ const G=L.graph(data),A=G.places[0];
 assert.equal(G.places.length,11);
 const safe=new Set(['unclassified','trunk','trunk_link','primary','secondary','tertiary','residential']);
 const named=new Set();
+// Ensure decorative buildings have no routing role or hidden personal fields.
+const buildings=data.areas.filter(a=>a.kind==='building');
+assert.equal(buildings.length,138);
+assert.equal(new Set(buildings.map(a=>a.id)).size,buildings.length);
+const excluded=data.areas.filter(a=>a.kind==='boundary');
+// The three explicitly chosen campus facades remain visible from the public road.
+const university=new Set([1227438221,1227438222,1227438223]);
+for(const b of buildings){
+  assert(Object.keys(b).every(k=>['id','kind','ring','use','height','levels'].includes(k)));
+  assert(b.ring.length>=3);
+  if(b.height!=null)assert(Number.isFinite(b.height)&&b.height>=2&&b.height<=150);
+  if(b.levels!=null)assert(Number.isInteger(b.levels)&&b.levels>=1&&b.levels<=40);
+  for(let i=0;i<b.ring.length;i++){
+    const p=b.ring[i],q=b.ring[(i+1)%b.ring.length];
+    assert(p.every(Number.isFinite));
+    for(const a of excluded)if(L.inside(p,a.ring)){
+      assert(a.id===315329429&&university.has(b.id)&&b.use==='university');
+    }
+    const steps=Math.ceil(L.dist(p,q)*2);
+    for(let k=0;k<=steps;k++)assert(G.clearance(L.mix(p,q,k/(steps||1)))>=0,'Building in road '+b.id);
+  }
+}
 for(const e of G.edges){
   assert(safe.has(e.r.type));
   const mid={e,s:e.len/2};

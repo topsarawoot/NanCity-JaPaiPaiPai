@@ -1,5 +1,6 @@
 // node tools/convert.mjs south.osm north.osm [YYYY-MM-DD] > data/nan.json
 // Only the vetted road segments below. A missing OSM ID must be reviewed.
+import L from '../js/game/levels.js';
 import {readFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
 const extracts=process.argv.slice(2,4).map(p=>readFileSync(p,'utf8'));
@@ -61,7 +62,17 @@ function area(id,kind){
   const ring=poly(id);
   assert.deepEqual(ring[0],ring.at(-1));
   ring.pop();
-  areas.push({id,kind,ring});
+  const a={id,kind,ring};
+  if(['building','museum','terminal'].includes(kind)){
+    const t=way.get(id).tags;
+    // Keep a strict allow-list. Do not carry addresses, names or contact data.
+    if(['roof','retail','hotel','school','university','office'].includes(t.building))a.use=t.building;
+    const height=/^([0-9]+(?:\.[0-9]+)?)\s*m?$/.exec(t.height||'');
+    if(height&&+height[1]>=2&&+height[1]<=150)a.height=+height[1];
+    const count=t['building:levels'];
+    if(/^\d+$/.test(count)&&+count>0&&+count<=40)a.levels=+count;
+  }
+  areas.push(a);
 }
 for(const id of [246657153,246657160,246814232,1089031375,545986811])area(id,'temple');
 for(const id of [246657157,246667328,247186585])area(id,'park');
@@ -72,11 +83,17 @@ for(const id of [1227438221,1227438222,1227438223])area(id,'building');
 for(const id of [1489166430,1089032278,652907726,652907712])area(id,'chedi');
 for(const id of [1089037554,652907727])area(id,'hall');
 area(246667329,'museum');
+const network=L.graph({roads,points,places:[]});
+const exclusions=areas.filter(a=>a.kind==='boundary');
+
 for(const w of way.values()){
   if(!w.tags.building||w.tags.amenity==='clinic'||w.tags.amenity==='hospital'||w.tags.amenity==='place_of_worship'||areas.some(a=>a.id===w.id))continue;
-  const p=point.get(w.refs[0]);
-  if(p[1]<-500)continue; // No internal building plan in the north.
-  if(w.refs[0]===w.refs.at(-1)&&Object.values(points).some(b=>Math.hypot(p[0]-b[0],p[1]-b[1])<140))area(w.id,'building');
+  if(w.refs.length<4||w.refs[0]!==w.refs.at(-1))continue;
+  const r=poly(w.id);
+  if(!r.every(Boolean)||exclusions.some(a=>r.some(p=>L.inside(p,a.ring))))continue;
+  // Follow the actual edges, including long ways with sparse node spacing.
+  const d=Math.min(...r.map(p=>network.snap(p).d));
+  if(d<165&&d>2.5&&!r.some(p=>network.clearance(p)<.55))area(w.id,'building');
 }
 // Both banks, outer members of OSM relation 1154567. Ends outside the playable bridge.
 const river=[76844578,283430901].flatMap(id=>poly(id).filter(p=>p[1]>-4200&&p[1]<860&&p[0]>180));

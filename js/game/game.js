@@ -1,6 +1,7 @@
 const Game=(()=>{
   const $=id=>document.getElementById(id),L=GameLevels;
   const iconPaths={
+    water:'M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2M8 15q0 3 3 3',
     bike:'M5.5 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5.5 15 10 8h6l-4 7H5.5M12 15 8.5 5H6m12.5 10L15 4h3',
     wheel:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M12 2v20M2 12h20M5 5l14 14M5 19 19 5',
     pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0ZM9 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
@@ -22,13 +23,18 @@ const Game=(()=>{
   };
   const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+iconPaths[k]+'"/></svg>';
   for(const i of document.querySelectorAll('[data-icon]'))i.innerHTML=icon(i.dataset.icon);
-  const key='nan-city.free-style.v1',load=()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}};
+  const key='nan-city.realistic.v1',load=()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}};
   const prefs=load(),seen=new Set(Array.isArray(prefs.seen)?prefs.seen:[]);
-  const players=new Map(Chibi.PLAYERS),dialog=$('dialog'),content=$('content');
-  let who=players.has(prefs.who)?prefs.who:'cat',sound=prefs.sound===true;
+  const profiles={auto:'อัตโนมัติ',high:'สูง',lite:'ประหยัด'};
+  let quality=Object.hasOwn(profiles,prefs.quality)?prefs.quality:'auto';
+  const lineup=[['rider','นักปั่น'],...Chibi.PLAYERS];
+  const helmet='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><circle cx="36" cy="36" r="35" fill="#273134"/><path fill="#dd5426" d="M7 56q32-24 53 6A35 35 0 0 1 7 56"/><path fill="#bf815b" d="M18 29l7 21 19 7 8-4 1-7 5-2-6-18z"/><path fill="#1b2027" d="M20 29l16 23 3 1-5-20 3 9 20-3 1-10z"/><path fill="#fff3d7" d="M9 30C10 1 52 1 61 27l-31 6-6 10-9-3z"/><path stroke="#293330" stroke-width="4" stroke-linecap="round" d="M25 18l16-3M16 28l19-5"/></svg>');
+  const portrait=k=>k==='rider'?helmet:Chibi.pic(k);
+  const players=new Map(lineup),dialog=$('dialog'),content=$('content');
+  let who=players.has(prefs.who)?prefs.who:'rider',sound=prefs.sound===true;
   let G,M,W,map,start,cover=true,sky='day',pane='',toast=0,last=0,lastRadar=-1,forced=true;
   let pointer=null,lastTap=null,manual=false,submap=null;
-  const save=()=>{try{localStorage.setItem(key,JSON.stringify({who,sound,seen:[...seen]}))}catch{}};
+  const save=()=>{try{localStorage.setItem(key,JSON.stringify({who,sound,quality,wet:W.view.wet,seen:[...seen]}))}catch{}};
   function note(s){
     clearTimeout(toast);$('note').hidden=false;$('note').textContent=s;
     toast=setTimeout(()=>$('note').hidden=true,2300);
@@ -47,7 +53,7 @@ const Game=(()=>{
     seen.add(s.id);save();note('ผ่าน '+placeName(s)+' แล้ว');if(sound)GameSound.play('ding');
   }
   function title(){
-    $('hero').textContent=players.get(who);$('avatar').src=Chibi.pic(who);
+    $('hero').textContent=players.get(who);$('avatar').src=portrait(who);
     $('origin').textContent=start.spot?placeName(start.spot):roadName(start.loc);
   }
   function close(){
@@ -61,8 +67,8 @@ const Game=(()=>{
     first?.focus({preventScroll:true});
   }
   function pick(){
-    panel('who','เลือกตัวละคร','<div class="heroes">'+Chibi.PLAYERS.map(([k,n])=>
-      '<button data-who="'+k+'" class="'+(who===k?'selected':'')+'" aria-pressed="'+(who===k)+'"><img alt="" src="'+Chibi.pic(k)+'"><span>'+n+'</span>'+(who===k?icon('check'):'')+'</button>').join('')+'</div>');
+    panel('who','เลือกตัวละคร','<div class="heroes">'+lineup.map(([k,n])=>
+      '<button data-who="'+k+'" class="'+(who===k?'selected':'')+'" aria-pressed="'+(who===k)+'"><img alt="" src="'+portrait(k)+'"><span>'+n+'</span>'+(who===k?icon('check'):'')+'</button>').join('')+'</div>');
     content.querySelectorAll('[data-who]').forEach(b=>b.onclick=async()=>{
       const k=b.dataset.who;
       try{await Chibi.need([k]);if(pane!=='who')return;who=k;W.avatar(k);save();title();close()}
@@ -76,7 +82,9 @@ const Game=(()=>{
       <p>กดปั่นเพื่อไปต่อ เลือกซ้ายหรือขวาก่อนถึงแยก กดอีกครั้งเพื่อสลับความเร็ว หยุดด้วยปุ่มพัก</p>
       <p>เปิดเมนูเพื่อเปลี่ยนเป็นเดิน ระบบนับจุดที่ผ่านบนถนนครั้งเดียวต่อแห่ง</p>
       <h3>คีย์บอร์ด</h3>
-      <p>W ปั่นและเร่ง • A / D เลี้ยว • S หยุด • U กลับรถ • C กล้อง • M แผนที่ • T เวลา • Esc เมนู</p>
+      <p>W ปั่นและเร่ง • A / D เลี้ยว • S หยุด • U กลับรถ • C กล้อง • M แผนที่ • T เวลา • R ถนนแห้งหรือหลังฝน • P ถ่ายภาพ • Esc เมนู</p>
+      <h3>ถ่ายภาพวิว</h3>
+      <p>เปิดจากเมนู ลากหรือใช้ก้านขวาจัดมุม กด + / − หรือ RB / LB เพื่อซูม กดถ่าย Enter หรือ A เพื่อบันทึก PNG กดปิด Esc หรือ B เพื่อปั่นต่อ ใช้กล้องบุคคลที่หนึ่งถ้าต้องการถ่ายวิวอย่างเดียว</p>
       <h3>จอยเกม</h3>
       <p>กดปุ่มบนจอยหนึ่งครั้ง ใช้ก้านซ้ายหรือปุ่มทิศเลือกเมนู กด A ยืนยัน B ย้อนกลับ</p>
       <p>A ปั่น • RT เร่ง • B หรือ LT หยุด • ก้านซ้ายเลี้ยว • ก้านขวามอง • X แผนที่ • Y กล้อง • LB กลับรถ • RB เวลา • Start เมนู</p>
@@ -93,10 +101,49 @@ const Game=(()=>{
       navigator.serviceWorker.controller?'พร้อมเล่นออฟไลน์':'รอเก็บไฟล์ออฟไลน์ให้ครบก่อนปิดเน็ต';
   }
   navigator.serviceWorker?.addEventListener('controllerchange',offlineStatus);
+  function wet(){
+    if(dialog.open)close();
+    W.view.wet=!W.view.wet;forced=true;save();note(W.view.wet?'ถนนหลังฝน':'ถนนแห้ง');
+  }
+  function graphics(){
+    const tips={auto:'ปรับตามอุปกรณ์และความลื่น',high:'เงาละเอียดและภาพสะท้อนบนทางราบ',lite:'ลดระยะมองเห็นและใช้สีท้องฟ้าแทนภาพสะท้อน'};
+    panel('graphics','คุณภาพกราฟิก','<div class="options">'+Object.keys(profiles).map(k=>
+      '<button data-quality="'+k+'" aria-pressed="'+(quality===k)+'" class="'+(quality===k?'selected':'')+'">'+
+        icon(quality===k?'check':'expand')+'<span><strong>'+profiles[k]+'</strong><br>'+tips[k]+'</span></button>').join('')+'</div>');
+    content.querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>{
+      quality=b.dataset.quality;W.quality(quality);save();close();note('กราฟิก • '+profiles[quality]);
+    });
+  }
+  function zoom(step){
+    W.view.zoom=Math.min(3,Math.max(1,W.view.zoom+step*.25));
+    $('zoomRead').textContent=W.view.zoom+'×';
+    $('zoomOut').disabled=W.view.zoom===1;$('zoomIn').disabled=W.view.zoom===3;forced=true;
+  }
+  function photo(){
+    if(dialog.open)close();
+    const active=W.view.photo=!W.view.photo;
+    release();lastTap=null;hideTip();
+    $('hud').hidden=active;$('photo').hidden=!active;$('note').hidden=true;
+    W.view.zoom=1;zoom(0);last=performance.now();
+    if(active)note('ลากเพื่อจัดมุม • ซูมด้วย + และ −');
+  }
+  function shoot(){
+    // Render and read before WebGL discards the frame. HTML overlays stay out of the PNG.
+    try{
+      W.draw(0,performance.now()/1000);
+      const a=document.createElement('a');
+      a.href=$('street').toDataURL('image/png');
+      if(a.href.length<100)throw Error('empty frame');
+      a.download='Nan-City-'+Date.now()+'.png';a.click();
+    }catch{note('บันทึกภาพไม่ได้ กรุณาลองอีกครั้ง')}
+  }
   function menu(){
     const items=[
       ['person','ตัวละคร • '+players.get(who),pick],['map','แผนที่และเส้นทาง',()=>mapDialog('ride')],
       [M.mode==='ride'?'walk':'bike',M.mode==='ride'?'เปลี่ยนเป็นเดิน':'เปลี่ยนเป็นปั่น',()=>{M.stop();M.mode=M.mode==='ride'?'walk':'ride';W.settle();close();note(M.mode==='ride'?'ปั่นจักรยาน':'เดินเล่น')}],
+      ['camera','ถ่ายภาพวิว',photo],
+      ['water',W.view.wet?'เปลี่ยนเป็นถนนแห้ง':'ลองถนนหลังฝน',wet],
+      ['expand','กราฟิก • '+profiles[quality],graphics],
       ['sound',sound?'ปิดเสียง':'เปิดเสียง',()=>{sound=!sound;save();close();music()}],
       ['help','วิธีเล่นและจอยเกม',help],['home','กลับหน้าเริ่มเกม',()=>{close();home()}]];
     panel('menu','พักระหว่างทาง','<div class="options">'+items.map(([k,name])=>'<button>'+icon(k)+name+'</button>').join('')+'</div>');
@@ -199,7 +246,7 @@ const Game=(()=>{
     if(loc)go(loc);else mapDialog('ride');
   }
   function wire(){
-    const clicks={how:help,pick,pin:()=>mapDialog('start'),play,mini:()=>mapDialog('ride'),menu,cam:camera,time:changeTime,
+    const clicks={photoExit:photo,zoomIn:()=>zoom(1),zoomOut:()=>zoom(-1),shoot,how:help,pick,pin:()=>mapDialog('start'),play,mini:()=>mapDialog('ride'),menu,cam:camera,time:changeTime,
       warp:()=>mapDialog('warp'),shuffle,left:()=>steer(1),right:()=>steer(-1),pedal,reverse,stop,close};
     for(const [key,f] of Object.entries(clicks))$(key).onclick=()=>{$(key).blur();f()};
     dialog.oncancel=e=>{e.preventDefault();close()};
@@ -219,7 +266,7 @@ const Game=(()=>{
     };
     canvas.onpointerup=e=>{
       if(pointer?.id!==e.pointerId)return;
-      if(Math.hypot(pointer.x-e.clientX,pointer.y-e.clientY)<9)streetTap(e.clientX,e.clientY);
+      if(!W.view.photo&&Math.hypot(pointer.x-e.clientX,pointer.y-e.clientY)<9)streetTap(e.clientX,e.clientY);
       pointer=null;W.view.looking=false;
     };
     canvas.onpointercancel=()=>{W.view.looking=false;pointer=null};
@@ -232,7 +279,9 @@ const Game=(()=>{
       if(e.ctrlKey||e.altKey||e.metaKey||dialog.open)return;
       if(cover){if(e.key==='Enter'&&document.activeElement===document.body)play();return}
       if(['Enter',' '].includes(e.key)&&document.activeElement.tagName==='BUTTON')return;
-      const f={KeyW:hold,ArrowUp:hold,KeyA:clicks.left,ArrowLeft:clicks.left,KeyD:clicks.right,ArrowRight:clicks.right,
+      const f=W.view.photo?{KeyP:photo,Escape:photo,Equal:clicks.zoomIn,NumpadAdd:clicks.zoomIn,
+        Minus:clicks.zoomOut,NumpadSubtract:clicks.zoomOut,Enter:shoot,Space:shoot}[e.code]:
+        {KeyP:photo,KeyR:wet,KeyW:hold,ArrowUp:hold,KeyA:clicks.left,ArrowLeft:clicks.left,KeyD:clicks.right,ArrowRight:clicks.right,
         KeyS:stop,Space:stop,ArrowDown:stop,KeyC:camera,KeyT:changeTime,KeyM:clicks.mini,KeyU:reverse,Escape:menu}[e.code];
       if(f){e.preventDefault();if(!e.repeat)f()}
     });
@@ -263,14 +312,19 @@ const Game=(()=>{
       let i=buttons.indexOf(document.activeElement);
       if(i<0)i=Math.max(0,buttons.indexOf($('play')));
       if(hit('left')||hit('up')||hit('right')||hit('down')){
-        const cols=pane==='who'?getComputedStyle(content.querySelector('.heroes')).gridTemplateColumns.split(' ').length:1;
+        const grid=content.querySelector('.heroes,.options');
+        const cols=grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:1;
         const inc=hit('up')?-cols:hit('down')?cols:hit('left')?-1:1;
         buttons[(i+inc+buttons.length)%buttons.length]?.focus();
       }else if(hit('ok'))buttons[i]?.click();
       else if(hit('back')&&dialog.open)close();
       else if(hit('start'))dialog.open?close():play();
     }else{
-      if(hit('start'))menu();
+      if(W.view.photo){
+        if(hit('back')||hit('start'))photo();
+        else if(hit('time')||hit('rev'))zoom(hit('time')?1:-1);
+        else if(hit('ok'))shoot();
+      }else if(hit('start'))menu();
       else if(hit('map'))mapDialog('ride');
       else if(hit('back')||hit('stop')||hit('down'))stop();
       else if(hit('rev'))reverse();
@@ -278,7 +332,7 @@ const Game=(()=>{
       else if(hit('time'))changeTime();
       else if(hit('cam'))camera();
       else if(hit('left')||hit('right'))steer(hit('left')?1:-1);
-      if(hit('go')||hit('up')){padHeld=true;hold()}
+      if(!W.view.photo&&!dialog.open&&(hit('go')||hit('up'))){padHeld=true;hold()}
       const pan=pad.axes[2]||0,tilt=pad.axes[3]||0;
       if(Math.abs(pan)>.19||Math.abs(tilt)>.19){
         W.view.looking=padLooking=true;W.view.pan-=pan*dt*2.4;
@@ -305,12 +359,12 @@ const Game=(()=>{
   }
 
   function frame(ms){
-    const dt=Math.min(.2,(ms-last)/1000),t=ms/1000;last=ms;
+    const dt=Math.max(0,Math.min(.2,(ms-last)/1000)),t=ms/1000;last=ms;
     poll(dt);
     if(!dialog.open&&!document.hidden){
-      W.adapt(dt);M.tick(dt);
-      if(forced||M.active||pointer||Math.abs(L.angle(L.yaw(M.loc)-W.view.yaw))>.01){
-        W.draw(dt,t);hud(t);forced=false;
+      if(!W.view.photo){W.adapt(dt);M.tick(dt)}
+      if(forced||pointer||!W.view.photo&&(M.active||Math.abs(L.angle(L.yaw(M.loc)-W.view.yaw))>.01)){
+        W.draw(W.view.photo?0:dt,t);if(!W.view.photo)hud(t);forced=false;
       }
     }
     requestAnimationFrame(frame);
@@ -321,7 +375,8 @@ const Game=(()=>{
     start={loc:s.loc,spot:s};
     M=L.motion(G,visit,reached=>{forced=true;note(reached?'ถึงจุดหมายแล้ว':'สุดเส้นทาง • กดกลับรถ')});
     M.warp(s.loc);
-    await Promise.all([Chibi.need([who]),document.fonts.load('700 22px Mali','เมืองน่าน')]);W=GameWorld.load($('street'),G,M);
+    await Promise.all([Chibi.need([who]),document.fonts.load('700 22px Mali','เมืองน่าน')]);W=GameWorld.load($('street'),G,M,quality);
+    W.view.wet=prefs.wet===true;
     W.avatar(who);wire();home();W.draw(.016,0);
     forced=false;$('play').disabled=false;$('loading').hidden=true;last=performance.now();requestAnimationFrame(frame);
   }

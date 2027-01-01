@@ -3,7 +3,7 @@
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
 
-const out=process.argv[2]||'../Nan-Free-Style.html';
+const out=process.argv[2]||'../Nan-City-Tour.html';
 const read=path=>readFileSync(path,'utf8');
 const uri=(path,mime)=>'data:'+mime+';base64,'+readFileSync(path).toString('base64');
 const files={};

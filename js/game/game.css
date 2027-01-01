@@ -83,6 +83,17 @@ dialog .primary{font-size:18px;min-height:50px}
 article{font-size:17px;line-height:1.6}
 article p{margin:6px 0 15px}
 .options{display:grid;gap:10px}
+@media(min-width:622px){
+  dialog[data-pane=menu]{width:620px}
+  .options{grid-template-columns:repeat(2,1fr)}
+  .options button:last-child{grid-column:1/-1}
+}
+#photo{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:var(--dark);padding:8px;border-radius:24px;box-shadow:0 3px 20px #071e2040}
+#photo .round{width:48px;height:48px}
+#photo output{min-width:46px;text-align:center;font:700 17px Arial,sans-serif}
+#shoot{font-size:17px;min-height:50px;white-space:nowrap;gap:6px}
+dialog[data-pane=graphics] .options{grid-template-columns:1fr}
+dialog[data-pane=graphics] button{text-align:left}
 .options button{min-height:56px;justify-content:flex-start;gap:16px;padding:8px 18px}
 dialog[data-pane=who]{width:750px}
 .heroes{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
@@ -131,6 +142,7 @@ dialog[data-pane=map] #content{display:flex;flex-direction:column;gap:14px;paddi
   #pedal{width:82px;height:82px;font-size:18px}
   #pedal svg{width:28px;height:28px}
 }
+@media(max-width:540px){.ribbon span{display:none}}
 @media(max-width:690px){
   dialog header{padding:10px 12px 9px 17px}
   #content{padding:11px}

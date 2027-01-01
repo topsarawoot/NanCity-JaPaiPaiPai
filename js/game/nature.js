@@ -3,7 +3,8 @@ const GameNature=(()=>{
   const T=THREE, seeded=s=>()=> (s=s*16807%2147483647)/2147483647;
   function canvas(w,h=w){
     const c=document.createElement('canvas');c.width=w;c.height=h;
-    return c.getContext('2d');
+    // Static texture baking involves many tiny paths and CPU pixel reads.
+    return c.getContext('2d',{willReadFrequently:true});
   }
   function texture(ctx,repeat=false){
     const t=new T.CanvasTexture(ctx.canvas);
@@ -69,9 +70,13 @@ const GameNature=(()=>{
         for(const d of [-1,1])limb(X,Y,a*.89+d*(.23+r()*.59),len*(.58+r()*.22),w*.64,n-1);
       }else tips.push([X,Y,28+r()*31]);
     }
-    for(let i=0;i<7;i++)limb(320,614,(i-3)*.29,144+r()*44,17,5);
+    for(let i=0;i<5;i++)limb(320,514,(i-2)*.48,106+r()*40,14,5);
+    for(let j=0;j<130;j++){
+      const a=r()*6.28,d=Math.sqrt(r());
+      tips.push([320+Math.cos(a)*219*d,266+Math.sin(a)*201*d,28+r()*45]);
+    }
     tips.sort((a,b)=>b[1]-a[1]).forEach(([x,y,v])=>cluster(Math.max(60,Math.min(580,x)),Math.max(63,y),v));
-    return texture(c);
+    const map=texture(c);map.encoding=T.sRGBEncoding;return map;
   }
   function tuft(){
     const c=canvas(256,128),r=seeded(19);
@@ -80,7 +85,7 @@ const GameNature=(()=>{
       c.fillStyle='hsl('+(65+r()*42)+',49%,'+(23+r()*34)+'%)';
       c.beginPath();c.moveTo(x,128);c.quadraticCurveTo(x,90,x+r()*60-30,y);c.lineTo(x+6,128);c.fill();
     }
-    return texture(c);
+    const map=texture(c);map.encoding=T.sRGBEncoding;return map;
   }
   function shadow(){
     const c=canvas(96),g=c.createRadialGradient(48,48,0,48,48,48);
@@ -88,17 +93,18 @@ const GameNature=(()=>{
     c.fillStyle=g;c.fillRect(0,0,96,96);return texture(c);
   }
   const LOOK={
-    morn:['เช้า',0x63a7cb,0xffe2b8,0xffead0,0xc7b39e,.62,0xffca89,.83,[.9,.49,-.4]],
-    day:['กลางวัน',0x297fcb,0xe1f5fc,0xe3f2ff,0xdac7ae,.64,0xfff1d6,.71,[.74,1,-.61]],
-    eve:['เย็น',0x516aab,0xffbe82,0xffdec4,0xb999a0,.59,0xffa65d,1.02,[-.96,.37,.12]],
-    night:['กลางคืน',0x06122c,0x345079,0xa9c2f1,0x887b90,.38,0x99bdff,.38,[.68,.84,.32]]
+    morn:['เช้า',0x63a7cb,0xffe2b8,0xffead0,0xc7b39e,.56,0xffce94,1.72,[.9,.49,-.4]],
+    day:['กลางวัน',0x206eb0,0xd9e9ee,0xcbdfff,0xd3b799,.66,0xffebc6,1.84,[.91,1,.66]],
+    eve:['เย็น',0x516aab,0xffbe82,0xffdec4,0xb999a0,.52,0xffae6c,2.15,[-.96,.37,.12]],
+    night:['กลางคืน',0x06122c,0x345079,0xa9c2f1,0x887b90,.31,0x99bdff,.31,[.68,.84,.32]]
   };
   function air(scene,renderer){
     const hemi=new T.HemisphereLight(),sun=new T.DirectionalLight(),target=new T.Object3D();
     sun.target=target;sun.castShadow=true;
     Object.assign(sun.shadow.camera,{left:-34,right:34,top:34,bottom:-34,near:1,far:180});
     sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.mapSize.set(1536,1536);sun.shadow.bias=-.00026;sun.shadow.normalBias=.044;
+    const size=Math.min(renderer.capabilities.maxTextureSize,innerWidth<700?1536:2048);
+    sun.shadow.mapSize.set(size,size);sun.shadow.bias=-.000085;sun.shadow.normalBias=.021;
     renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
     const u={zen:{value:new T.Color()},edge:{value:new T.Color()},sunDir:{value:new T.Vector3()},night:{value:0}};
     const sky=new T.Mesh(new T.SphereGeometry(590,32,16),new T.ShaderMaterial({
@@ -117,18 +123,23 @@ const GameNature=(()=>{
         void main(){
           vec3 d=normalize(v);float a=max(d.y,0.);
           float sun=max(dot(d,sunDir),0.);
-          vec3 col=mix(edge,zen,1.-exp(-a*3.7));
-          float cloud=fb(d.xz/(a+.042)*1.35+13.);
+          vec3 col=mix(edge,zen,1.-exp(-a*5.5));
+          float cloud=fb(d.xz/(a+.048)*1.09+13.);
           float mask=smoothstep(.485,.695,cloud)*smoothstep(.01,.14,a);
-          col=mix(col,mix(edge,vec3(1.),.65)*(1.-.83*night),mask*.93);
+          vec3 vapour=mix(vec3(.47,.57,.68),mix(edge,vec3(1.),.84),smoothstep(.5,.66,cloud));
+          col=mix(col,vapour*(1.-.99*night),mask*.94);
+          col+=vec3(.85,.72,.54)*(.21*pow(sun,4.)+.86*pow(sun,38.))*(1.-night);
           col+=vec3(1.,.89,.65)*(.21*pow(sun,12.)+.65*pow(sun,380.)+smoothstep(.99975,.99987,sun));
           if(night>.5) col+=step(.9985,h(floor(d.xz*330.)))*smoothstep(.12,.6,a)*.64;
-          float hills=fb(d.xz*6.)*.165-.012;
-          if(d.y<hills)col=mix(edge,vec3(.18,.39,.45)*(1.-.72*night),.31+max(0.,hills-d.y));
-          if(d.y<hills*.57)col=mix(edge,vec3(.12,.31,.29)*(1.-.72*night),.51);
+          float hills=fb(d.xz*6.)*.216-.025;
+          if(d.y<hills)col=mix(edge,vec3(.062,.166,.229)*(1.-.97*night),.31+max(0.,hills-d.y));
+          if(d.y<hills*.57)col=mix(edge,vec3(.025,.073,.052)*(1.-.96*night),.51);
           gl_FragColor=vec4(col,1.);
+          #include <encodings_fragment>
         }`
     }));
+    sky.layers.enable(1);
+    hemi.layers.enable(1);sun.layers.enable(1);
     sky.renderOrder=-10;sky.frustumCulled=false;
     scene.add(hemi,sun,target,sky);
     scene.fog=new T.FogExp2(0xe1f5fc,.0051);
@@ -141,10 +152,17 @@ const GameNature=(()=>{
     }
     function follow(camera){
       sky.position.copy(camera.position);
-      target.position.copy(camera.position);target.position.y-=1;
+      camera.getWorldDirection(target.position);
+      target.position.y=0;target.position.normalize().multiplyScalar(15).add(camera.position);target.position.y-=1;
+      // Stabilise the shadow grid in light space as the rider moves.
+      const step=68/sun.shadow.mapSize.x,forward=u.sunDir.value,right=new T.Vector3().crossVectors(sun.up,forward).normalize();
+      const vertical=new T.Vector3().crossVectors(forward,right);
+      for(const v of [right,vertical]){
+        const s=target.position.dot(v);target.position.addScaledVector(v,Math.round(s/step)*step-s);
+      }
       sun.position.copy(target.position).addScaledVector(u.sunDir.value,88);
     }
-    set('day');return {set,follow};
+    set('day');return {set,follow,sun};
   }
-  return {LOOK,air,seeded,canvas,texture,tile,crown,tuft,shadow};
+  return {noise,LOOK,air,seeded,canvas,texture,tile,crown,tuft,shadow};
 })();

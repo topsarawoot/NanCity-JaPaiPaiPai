@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102e30">
+<title>เมืองน่าน จะไปไปไป • Free Style</title>
+<link rel="icon" href="icons/wheel.svg">
+<link rel="stylesheet" href="js/game/game.css">
+</head>
+<body>
+<main id="game" data-page="home">
+  <canvas id="street" aria-label="เมืองน่านสามมิติ แตะถนนเพื่อไป ลากเพื่อมองรอบตัว"></canvas>
+  <section id="home">
+    <div class="brand">
+      <div class="ribbon"><i data-icon="bike"></i> FREE STYLE</div>
+      <h1>เมืองน่าน <strong>จะไปไปไป</strong></h1>
+    </div>
+    <button id="how" class="round" aria-label="วิธีเล่น" data-icon="help"></button>
+    <div class="start">
+      <div class="quick">
+        <button id="pick"><img alt="" id="avatar"><span id="hero">แมวส้ม</span><i data-icon="down"></i></button>
+        <button id="pin"><i data-icon="pin"></i><span id="origin">ข่วงเมืองน่าน</span><i data-icon="down"></i></button>
+      </div>
+      <button id="play" class="primary" disabled><i data-icon="bike"></i><span>เริ่มปั่น</span><i data-icon="forward"></i></button>
+      <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    </div>
+  </section>
+  <section id="hud" hidden>
+    <div class="location">
+      <button class="mini" id="mini" aria-label="แผนที่และเส้นทาง"><canvas id="radar"></canvas><i data-icon="expand"></i></button>
+      <div class="route"><strong id="here"></strong><span id="status"></span></div>
+    </div>
+    <nav id="tools" aria-label="ตัวเลือก">
+      <button id="menu" class="round" data-icon="menu" aria-label="เมนู"></button>
+      <button id="cam" class="round" data-icon="camera" aria-label="สลับมุมกล้อง"></button>
+      <button id="time" class="round" data-icon="day" aria-label="เปลี่ยนเวลา"></button>
+      <button id="warp" class="round" data-icon="warp" aria-label="วาร์ป"></button>
+      <button id="shuffle" class="round" data-icon="dice" aria-label="สุ่มสถานที่"></button>
+    </nav>
+    <div id="drive">
+      <div class="speed"><div><b id="speed">0</b> กม./ชม.</div><span id="trip">0.00 กม.</span></div>
+      <div class="steering">
+        <button id="left" data-icon="left" aria-label="เลี้ยวซ้าย"></button>
+        <button id="reverse" data-icon="reverse" aria-label="กลับรถ"></button>
+        <button id="right" data-icon="right" aria-label="เลี้ยวขวา"></button>
+      </div>
+      <div class="pedals">
+        <button id="stop" aria-label="หยุด" class="round" data-icon="stop"></button>
+        <button id="pedal" class="primary"><i data-icon="bike"></i><span>ปั่น</span></button>
+      </div>
+    </div>
+    <div id="tip">แตะถนนเพื่อไป • แตะซ้ำเพื่อเร่ง</div>
+  </section>
+  <div id="note" role="status" aria-live="polite" hidden></div>
+  <dialog id="dialog" aria-labelledby="heading">
+    <header><h2 id="heading"></h2><button class="round" id="close" aria-label="ปิด" data-icon="close"></button></header>
+    <div id="content"></div>
+  </dialog>
+  <div id="loading" role="status"><div class="spin" data-icon="wheel"></div><div id="loadingText">กำลังเตรียมจักรยาน…</div></div>
+</main>
+<script src="vendor/three.min.js"></script>
+<script src="js/game/levels.js"></script>
+<script src="js/game/sound.js"></script>
+<script src="js/game/glb.js"></script>
+<script src="js/game/chibi.js"></script>
+<script src="js/game/nature.js"></script>
+<script src="js/game/scenery.js"></script>
+<script src="js/game/bike.js"></script>
+<script src="js/game/world.js"></script>
+<script src="js/game/map.js"></script>
+<script src="js/game/game.js"></script>
+</body></html>

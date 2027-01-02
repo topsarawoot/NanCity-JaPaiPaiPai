@@ -29,11 +29,11 @@
   <section id="hud" hidden>
     <div class="location">
       <button class="mini" id="mini" aria-label="แผนที่และเส้นทาง"><canvas id="radar"></canvas><i data-icon="expand"></i></button>
-      <div class="route"><strong id="here"></strong><span id="status"></span></div>
+      <div class="route"><strong id="here"></strong><span id="status"></span><span id="nextTurn" hidden></span></div>
     </div>
     <nav id="tools" aria-label="ตัวเลือก">
       <button id="menu" class="round" data-icon="menu" aria-label="เมนู"></button>
-      <button id="cam" class="round" data-icon="camera" aria-label="สลับมุมกล้อง"></button>
+      <button id="cam" class="round" data-icon="camera" aria-label="สลับมุมกล้อง" title="แตะเพื่อสลับกล้อง กดค้างเพื่อมองหลัง"></button>
       <button id="time" class="round" data-icon="day" aria-label="เปลี่ยนเวลา"></button>
       <button id="warp" class="round" data-icon="warp" aria-label="วาร์ป"></button>
       <button id="shuffle" class="round" data-icon="dice" aria-label="สุ่มสถานที่"></button>
@@ -52,6 +52,7 @@
     </div>
     <div id="tip">แตะถนนเพื่อไป • แตะซ้ำเพื่อเร่ง</div>
   </section>
+  <button id="recording" hidden aria-label="หยุดบันทึกคลิป"></button>
   <section id="photo" aria-label="ถ่ายภาพวิว ลากเพื่อเปลี่ยนมุม" hidden>
     <button class="round" id="zoomOut" data-icon="minus" aria-label="ซูมออก"></button>
     <output id="zoomRead" aria-live="polite">1×</output>
@@ -74,10 +75,13 @@
 <script src="js/game/nature.js"></script>
 <script src="js/game/materials.js"></script>
 <script src="js/game/phakong.js"></script>
+<script src="js/game/frontages.js"></script>
 <script src="js/game/scenery.js"></script>
 <script src="js/game/rider.js"></script>
 <script src="js/game/bike.js"></script>
 <script src="js/game/world.js"></script>
 <script src="js/game/map.js"></script>
+<script src="js/game/tours.js"></script>
+<script src="js/game/clips.js"></script>
 <script src="js/game/game.js"></script>
 </body></html>

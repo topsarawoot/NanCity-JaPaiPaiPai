@@ -95,6 +95,43 @@ const NanSurfaces=(()=>{
     road.userData.surface={wet,reflection,mirror,skyLight};
     return {road,paint};
   }
+  // Reuse the one low-resolution mirror pass for water near the bridge.
+  // Wind and flowing ripples use different world-space frequencies.
+  function river(shared){
+    const tex=N.tile('grass');
+    const water=new T.MeshPhongMaterial({map:tex,color:0x526c59,side:T.DoubleSide,
+      vertexColors:true,specular:0x314137,shininess:28});
+    const clock={value:0},ripples={value:0};
+    Object.assign(shared,{clock,ripples});
+    water.onBeforeCompile=s=>{
+      const {reflection,mirror,skyLight}=shared;
+      Object.assign(s.uniforms,{clock,ripples,reflection,mirror,skyLight});
+      s.vertexShader='varying vec3 riverPoint;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nriverPoint=position;');
+      s.fragmentShader='varying vec3 riverPoint;uniform float clock,ripples;uniform mat4 mirror;uniform vec3 skyLight;uniform sampler2D reflection;\n'+
+        s.fragmentShader.replace('#include <output_fragment>',`
+        vec2 bank=vec2(.81,-.59);
+        vec2 st=vec2(dot(riverPoint.xz,bank),dot(riverPoint.xz,vec2(.59,.81)));
+        vec2 wind=vec2(clock*.024,clock*.007);
+        float x=texture2D(map,st*vec2(.106,.023)+wind).r-.715;
+        float y=texture2D(map,st.yx*vec2(.038,.17)-wind).r-.715;
+        vec2 waves=vec2(x+y,x-y);
+        float edge=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+        vec3 sky=skyLight*(.38+.19*x);
+        if(ripples>.5) {
+          vec4 clip=mirror*vec4(riverPoint,1.);
+          vec2 coord=.5+.5*clip.xy/max(clip.w,.001)+waves*vec2(.042,.135);
+          vec2 border=abs(coord-.5);
+          vec3 bounced=texture2D(reflection,clamp(coord,0.,1.)).rgb;
+          sky=mix(bounced,sky,smoothstep(.415,.5,max(border.x,border.y)));
+        }
+        outgoingLight=mix(outgoingLight,sky,.12+.55*pow(edge,3.));
+        outgoingLight+=skyLight*.39*smoothstep(.15,.38,y-x)*edge;
+        #include <output_fragment>
+      `);
+    };
+    return water;
+  }
   function finish(type){
     const c=N.canvas(384),r=N.seeded(302);
     c.fillStyle='#eeeeee';c.fillRect(0,0,384,384);
@@ -116,5 +153,5 @@ const NanSurfaces=(()=>{
     map.repeat.set(type==='wood'?2:3,1);
     return new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.012,roughness:.91});
   }
-  return {paving,finish};
+  return {paving,finish,river};
 })();

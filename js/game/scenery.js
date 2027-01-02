@@ -37,7 +37,7 @@ const CityScene=(()=>{
     Object.assign(mat,NanSurfaces.paving());
     mat.stucco=NanSurfaces.finish('stucco');
     mat.wood=NanSurfaces.finish('wood');
-    mat.river=new T.MeshPhongMaterial({map:N.tile('grass'),color:0x61a7a3,specular:0xafdfec,shininess:45,side:T.DoubleSide,vertexColors:true});
+    mat.river=NanSurfaces.river(mat.road.userData.surface);
     const leaves=[N.crown(358),N.crown(96),N.crown(555,true),N.tuft()];
     leaves.forEach((map,i)=>mat['leaf'+i]=mesh(map,{alphaTest:.43}));
     let market=false;
@@ -101,7 +101,7 @@ const CityScene=(()=>{
         quad('grass',0x73834b,[i,j,h(i,j)],[i+step,j,h(i+step,j)],[i+step,j+step,h(i+step,j+step)],[i,j+step,h(i,j+step)],6);
       }
     }
-    surface(G.raw.river,-.68,0xc1efff,'river',16);
+    surface(G.raw.river,-.68,0xadcacf,'river',9);
     // Low riverbank vegetation follows the two banks and leaves bridge decks clear.
     const riverSeed=N.seeded(842);
     for(let i=1;i<G.raw.river.length;i++){
@@ -110,9 +110,13 @@ const CityScene=(()=>{
       for(let j=0;j<dist(a,b);j+=5+riverSeed()*6){
         const p=mix(a,b,j/dist(a,b));
         if(G.clearance(p)<6)continue;
-        const h=4+riverSeed()*7;
-        beam(p,-2,p,h*.48,.12,0x4c3e31);
-        for(let k=0;k<2;k++)item(planeG,'leaf0',0x89ac76,p,h*.56,h,h,1,k*Math.PI/2);
+        const h=5+riverSeed()*8;
+        const normal=Math.atan2(b[0]-a[0],b[1]-a[1]);
+        const sign=contains(offset(p,normal,1,0),G.raw.river)?-1:1;
+        const bank=offset(p,normal,sign*(5+riverSeed()*7),0);
+        if(G.clearance(bank)<3||contains(bank,G.raw.river))continue;
+        beam(bank,-2,bank,h*.48,.12,0x4c3e31);
+        for(let k=0;k<2;k++)item(planeG,'leaf0',0x89ac76,bank,h*.56,h,h,1,k*Math.PI/2);
       }
     }
     function strip(e,s,t,x,w,h,c,m,repeat){
@@ -123,6 +127,8 @@ const CityScene=(()=>{
     const junction=n=>G.adj.get(n).length>2;
     const blocked=(p,r)=>G.clearance(p)<r||contains(p,G.raw.river)||
       areas.some(a=>a.kind!=='park'&&contains(p,a.ring));
+    const streetArt=NanFrontages.build({G,box,ball,beam,item,shadow,planeG,mat,offset,at,tri,quad,solidAt});
+    streetArt.steps();
     for(const e of G.edges){
       const {r,len}=e,w=r.width,a=Math.atan2(e.dx,e.dy),bridge=r.bridge&&len>80;
       const busy=r.type==='primary'||r.type==='secondary'||r.type==='trunk';
@@ -149,10 +155,7 @@ const CityScene=(()=>{
       }
       for(const side of [-1,1]){
         if(bridge){
-          const x=side*(w/2+.12),p=at(e,0,x),q=at(e,len,x);
-          for(const h of [.31,.7,1.06])beam(p,h,q,h,.085,0xf9f5e6);
-          for(let s=1;s<len;s+=3.3)box(at(e,s,x),.45,.24,1.32,.3,0xd6d2c1,a);
-          if(side===1)box(at(e,len/2,0),-.44,w+.5,.6,len,0xb5ada4,a);
+          if(side===1)streetArt.bridge(e);
         }else if(e.a[0]>-850&&e.a[0]<800){
           // Break the kerb wherever another carriageway crosses the sample.
           for(let s=1;s<len-.8;s+=2){
@@ -208,13 +211,14 @@ const CityScene=(()=>{
     }
     function building({ring:r,kind,id,use,levels,height:metres}){
       solids.push(r);
-      const museum=kind==='museum',shop=use==='retail',isRoof=use==='roof';
+      const row=NanFrontages.retail.has(id);
+      const museum=kind==='museum',shop=use==='retail'||row,isRoof=use==='roof';
       const floors=levels|| (metres?Math.max(1,Math.floor(metres/3)):isRoof?1:
         (museum||shop||kind==='terminal'||use==='university'||id%3===0?2:1));
       const h=metres||floors*3.15+.48,storey=(h-.48)/floors;
-      const timber=!museum&&!isRoof&&kind==='building'&&id%3===0;
+      const timber=!museum&&!isRoof&&kind==='building'&&(id%3===0||row);
       const glass=[0x203238,0x263535,0x272d30,0x223843][id%4];
-      const wall=museum?0xffefd1:[0xf1dbc0,0xeae1d0,0xc1956b,0xc1ded7,0xf4d39b][Math.floor(rand()*5)];
+      const wall=museum?0xffce69:[0xf1dbc0,0xeae1d0,0xc1956b,0xc1ded7,0xf4d39b][Math.floor(rand()*5)];
       const roof=museum?0x9b402a:rand()<.5?0x904228:0x565752;
       surface(r,h+.02,roof,'roof',4);
       for(let i=0;i<r.length;i++){
@@ -233,7 +237,7 @@ const CityScene=(()=>{
         box(m,h-.42,.79,.12,len+.3,0x433326,a);
         if(G.clearance(m)>1.3){
           box(m,h-.26,1.48,.12,len+.47,roof,a,'wood');
-          if(shop)box(m,2.78,2.3,.23,len,[0x733c31,0x3a6058,0x9a7847][id%3],a);
+          if(shop&&!row)box(m,2.78,2.3,.23,len,[0x733c31,0x3a6058,0x9a7847][id%3],a);
         }
         box(m,h-.12,.56,.38,len+.21,roof,a);
         for(let f=0;f<floors;f++){
@@ -257,6 +261,7 @@ const CityScene=(()=>{
           }
         }
       }
+      streetArt.decorate({ring:r,id,kind},h);
     }
     // A simplified four-sided viharn. The silhouette is symbolic where OSM supplies
     // only a compound polygon. No visitor routes are generated from this mesh.
@@ -276,7 +281,7 @@ const CityScene=(()=>{
         B(0,3.46,9.66,.04,4.48,.07,0x2a130f);
         for(let j=0;j<5;j++)B(0,6.12+j*.194,9.55,4.26-j*.54,.153,.38,
           j%2?0x742617:0xe3b353);
-        for(let j=0;j<6;j++)B(0,.11+j*.22,12.65-j*.52,4.35,.25,.63,0xefe3c8);
+        for(let j=0;j<6;j++)B(0,.11+j*.22,12.65-j*.52,4.35,.25,.63,cross?0x904729:0xefe3c8);
         for(const side of [-1,1]){
           for(let i=0;i<10;i++){
             B(side*1.684,1.66+i*.421,9.66,.144,.17,.13,0xf7c45b,'gold');
@@ -296,7 +301,7 @@ const CityScene=(()=>{
             for(let j=0;j<4;j++){
               const pt=(u,z)=>[...P(w*side*u,z),k*(ridge-(ridge-eave)*Math.pow(u,.79))];
               const A=pt(j/4,z0),D=pt(j/4,z1),C=pt((j+1)/4,z1),F=pt((j+1)/4,z0);
-              quad('roof',j===0?0xbc4f24:0xbd4821,A,D,C,F,2.8);
+              quad('roof',cross?0xa9482c:j===0?0xbc4f24:0xbd4821,A,D,C,F,2.8);
               beam(D,D[2],C,C[2],.132*k,0xffee98,'gold');
             }
             line(w*side,eave,z0,w*side,eave,z1,.14,0xffe596);
@@ -318,13 +323,29 @@ const CityScene=(()=>{
               B(side*x,eave-.11,z1,.119,.28,.24,0xe7a641,'gold');
             }
           }
-          line(side*2.36,1.66,9.97,side*2.4,.53,13.4,.19,0xf4bf44);
-          line(side*2.4,.53,13.4,side*2.46,1.31,13.7,.16,0xf4bf44);
-          for(let j=0;j<6;j++){
-            const y=1.07+j*.113;
-            line(side*2.46,y,13.69,side*2.46,y+.24,13.9+j*.04,.094-j*.009,0xffcf59);
+          if(cross){
+            // Dark sculpted balustrade, rising crest and gold scale ridges.
+            const rail=(z,y,Z,Y,r,col)=>beam(P(side*2.42,z),y*k,P(side*2.42,Z),Y*k,r*k,col);
+            rail(9.85,1.86,13.41,.78,.33,0x283b31);
+            rail(13.41,.78,13.8,1.46,.36,0x284438);
+            rail(13.8,1.46,13.64,2.17,.32,0x253a32);
+            for(let j=0;j<14;j++)rail(10+j*.25,2.16-j*.077,10.18+j*.25,2.32-j*.077,.064,0xc9a054);
+            for(let j=-2;j<=2;j++){
+              const z=13.7+j*.17,y=2.96-.13*Math.abs(j);
+              rail(13.71,2,z,y,.15,0x273b36);
+              rail(z,y,z-.14,y+.27,.066,0xe6b758);
+            }
+            ball(P(side*2.42,13.96),2.13*k,.19,.16,.34,0x456247);
+            B(side*2.39,.51,11.65,.54,.98,3.6,0xf2efe2);
+          }else{
+            line(side*2.36,1.66,9.97,side*2.4,.53,13.4,.19,0xf4bf44);
+            line(side*2.4,.53,13.4,side*2.46,1.31,13.7,.16,0xf4bf44);
+            for(let j=0;j<6;j++){
+              const y=1.07+j*.113;
+              line(side*2.46,y,13.69,side*2.46,y+.24,13.9+j*.04,.094-j*.009,0xffcf59);
+            }
+            B(side*2.39,.68,11.65,.48,1.06,3.56,0xe1d8bd);
           }
-          B(side*2.39,.68,11.65,.48,1.06,3.56,0xe1d8bd);
           for(let j=0;j<4;j++)B(0,.14+j*.234,5,10.9-.12*j,.118,9.8-.15*j,0xcfc3a2);
         }
       }
@@ -365,10 +386,12 @@ const CityScene=(()=>{
       switch(a.kind){
         case 'boundary':boundary(a);break;
         case 'park':surface(a.ring,-.066,0x99bf65,'grass',4);break;
-        case 'square':surface(a.ring,-.028,0xe9cca7);break;
+        case 'square':surface(a.ring,-.028,0xd1a078);break;
         case 'temple':
           surface(a.ring,-.07,0xe5d5b9);curb(a.ring);
-          if(a.id===246657153)hall(p,-.045,1.22,true);
+          if(a.id===246657153)hall(p,-.045,1.16,true);
+          // Long hall beside the chedi is a scenic element inside the compound.
+          if(a.id===246814232)hall(offset(p,0,1,24),1.41,.97,false);
           if(a.id===246657160)hall(p,-.06,.92,false);
           break;
         case 'chedi':solids.push(a.ring);
@@ -398,7 +421,8 @@ const CityScene=(()=>{
       }
     }
     market=false;
-    Phakong.plant({G,mat,at,item,box,beam,shadow,solidAt,planeG,offset,quad});
+    const gardens=Phakong.plant({G,mat,at,item,box,beam,shadow,solidAt,planeG,offset,quad});
+    streetArt.gardens(gardens);
     function tree(p,h,pink=false){
       const a=rand()*TAU;
       const r=.019*h;
@@ -427,17 +451,17 @@ const CityScene=(()=>{
         for(let s=rand()*7;s<e.len;s+=rural?5+rand()*5:8+rand()*7){
           const p=at(e,s,side*(e.r.width/2+2.7+rand()*3.4));
           if(p[0]>1&&p[0]<52&&Math.abs(p[1])<172)continue;
-          if(blocked(p,1.7)||solidAt(p,1)||vista(p))continue;
+          if(blocked(p,1.7)||solidAt(p,3.1)||vista(p))continue;
           if(samples.slice(-32).some(q=>dist(p,q)<4))continue;
           samples.push(p);tree(p,6.9+rand()*7.1,!rural&&rand()<.15);
         }
         for(let s=rand()*8;s<e.len;s+=9+rand()*10){
           const p=at(e,s,side*(14+rand()*26));
-          if(!blocked(p,3)&&!vista(p))tree(p,9+rand()*9);
+          if(!blocked(p,3)&&!solidAt(p,3.1)&&!vista(p))tree(p,9+rand()*9);
         }
         for(let s=rand()*6;s<e.len;s+=1.4+rand()*2.7){
           const p=at(e,s,side*(e.r.width/2+1.96+rand()*1.2));
-          if(blocked(p,.7)||vista(p))continue;
+          if(blocked(p,.7)||vista(p)||solidAt(p,2.7))continue;
           const h=.36+rand()*.58;
           item(planeG,'leaf3',0xa8bd70,p,h*.44,2.35,h,1,Math.atan2(e.dx,e.dy)+1.56+rand()*.44);
         }
@@ -447,7 +471,7 @@ const CityScene=(()=>{
     // Small roadside markers face the stopping point. They are game props,
     // never new points of interest or invented roads.
     for(const spot of G.places){
-      if(!['east','west','airport','campus','nan','phumin','museum','chang'].includes(spot.id))continue;
+      if(!['east','west','airport','campus','nan','phumin','chang'].includes(spot.id))continue;
       const turn=Math.atan2(spot.look[0]-spot.p[0],spot.look[1]-spot.p[1]);
       const near=spot.id==='west',factor=near?1.5:1;
       let sign;
@@ -457,14 +481,20 @@ const CityScene=(()=>{
       }
       if(!sign)continue;
       const ctx=N.canvas(768,180),id='sign'+spot.id;
-      ctx.fillStyle='#124e4a';ctx.fillRect(0,0,768,180);
+      ctx.fillStyle=spot.id==='campus'?'#372e2a':'#124e4a';ctx.fillRect(0,0,768,180);
       ctx.strokeStyle='#ffe59e';ctx.lineWidth=6;ctx.strokeRect(8,8,752,164);
-      ctx.textAlign='center';ctx.fillStyle='#fffbed';ctx.font='700 69px Mali';
+      ctx.textAlign='center';ctx.fillStyle=spot.id==='campus'?'#f8cf69':'#fffbed';ctx.font='700 69px Mali';
       ctx.fillText(spot.id==='campus'?'มทร.ล้านนา น่าน':spot.name,384,115,696);
       const signMap=N.texture(ctx);signMap.encoding=T.sRGBEncoding;
       mat[id]=new T.MeshLambertMaterial({map:signMap});
       const a=turn+Math.PI;
-      for(const side of [-1,1]){
+      if(['campus','nan','airport'].includes(spot.id)){
+        const color=spot.id==='campus'?0x4d4239:0xe1ddd5;
+        box(sign,.98,4.12,2.15,.48,color,a,'stucco');
+        box(sign,.27,4.28,.67,.65,0x62605a,a);
+        box(sign,2.09,4.21,.13,.56,color,a);
+        sign=offset(sign,a,0,.226);
+      }else for(const side of [-1,1]){
         const v=offset(sign,a,side*1.45,0);
         beam(v,-.3,v,1.94,.065,0x4c3827);
       }

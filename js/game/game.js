@@ -32,6 +32,7 @@ const Game=(()=>{
   const portrait=k=>k==='rider'?helmet:Chibi.pic(k);
   const players=new Map(lineup),dialog=$('dialog'),content=$('content');
   let who=players.has(prefs.who)?prefs.who:'rider',sound=prefs.sound===true;
+  let clips,redrawTrips,lookTimer=0,suppressCam=false;
   let G,M,W,map,start,cover=true,sky='day',pane='',toast=0,last=0,lastRadar=-1,forced=true;
   let pointer=null,lastTap=null,manual=false,submap=null;
   const save=()=>{try{localStorage.setItem(key,JSON.stringify({who,sound,quality,wet:W.view.wet,seen:[...seen]}))}catch{}};
@@ -57,10 +58,13 @@ const Game=(()=>{
     $('origin').textContent=start.spot?placeName(start.spot):roadName(start.loc);
   }
   function close(){
+    content.querySelector('video')?.pause();redrawTrips=null;
     dialog.close();pane='';submap=null;forced=true;last=performance.now();if(sound&&!cover)GameSound.hush(false);
     document.activeElement?.blur();
   }
   function panel(id,heading,html){
+    cancelRear();redrawTrips=null;
+    if(clips.active)clips.stop();
     pane=id;submap=null;$('heading').textContent=heading;content.innerHTML=html;content.scrollTop=0;
     dialog.dataset.pane=id;if(!dialog.open)dialog.showModal();if(sound)GameSound.hush(true);
     const first=content.querySelector('button.selected')||content.querySelector('button');
@@ -81,13 +85,16 @@ const Game=(()=>{
       <p>แตะถนนหรือแผนที่เพื่อเลือกทาง เกมจะพาไปตามถนน แตะจุดเดิมซ้ำเพื่อเร่ง ลากภาพเพื่อมองรอบตัว</p>
       <p>กดปั่นเพื่อไปต่อ เลือกซ้ายหรือขวาก่อนถึงแยก กดอีกครั้งเพื่อสลับความเร็ว หยุดด้วยปุ่มพัก</p>
       <p>เปิดเมนูเพื่อเปลี่ยนเป็นเดิน ระบบนับจุดที่ผ่านบนถนนครั้งเดียวต่อแห่ง</p>
+      <h3>ทริปชมเมือง</h3>
+      <p>เปิดเมนูเลือกทริปเพื่อย้ายไปต้นทางและปั่นอัตโนมัติ หยุดหรือเลือกเลี้ยวเองได้ตลอด กดปุ่มกล้องค้างเพื่อมองหลัง ปล่อยเพื่อกลับมุมเดิม</p>
+      <p>เลือกบันทึกคลิปเพื่อเก็บภาพในเกมได้สูงสุด 20 วินาที กดหยุดคลิปแล้วเปิดเมนูคลิปเพื่อดาวน์โหลด</p>
       <h3>คีย์บอร์ด</h3>
-      <p>W ปั่นและเร่ง • A / D เลี้ยว • S หยุด • U กลับรถ • C กล้อง • M แผนที่ • T เวลา • R ถนนแห้งหรือหลังฝน • P ถ่ายภาพ • Esc เมนู</p>
+      <p>W ปั่นและเร่ง • A / D เลี้ยว • S หยุด • U กลับรถ • C กล้อง • กด V ค้างมองหลัง • M แผนที่ • T เวลา • R ถนนแห้งหรือหลังฝน • P ถ่ายภาพ • K เมนูคลิปหรือหยุดอัด • Esc เมนู</p>
       <h3>ถ่ายภาพวิว</h3>
       <p>เปิดจากเมนู ลากหรือใช้ก้านขวาจัดมุม กด + / − หรือ RB / LB เพื่อซูม กดถ่าย Enter หรือ A เพื่อบันทึก PNG กดปิด Esc หรือ B เพื่อปั่นต่อ ใช้กล้องบุคคลที่หนึ่งถ้าต้องการถ่ายวิวอย่างเดียว</p>
       <h3>จอยเกม</h3>
       <p>กดปุ่มบนจอยหนึ่งครั้ง ใช้ก้านซ้ายหรือปุ่มทิศเลือกเมนู กด A ยืนยัน B ย้อนกลับ</p>
-      <p>A ปั่น • RT เร่ง • B หรือ LT หยุด • ก้านซ้ายเลี้ยว • ก้านขวามอง • X แผนที่ • Y กล้อง • LB กลับรถ • RB เวลา • Start เมนู</p>
+      <p>A ปั่น • RT เร่ง • B หรือ LT หยุด • ก้านซ้ายเลี้ยว • ก้านขวามอง • X แผนที่ • Y กล้อง • กดก้านขวาค้างมองหลัง • LB กลับรถ • RB เวลา • Start เมนู</p>
       <p id="padState"></p><p id="offline"></p>
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
       </article>`);
@@ -120,6 +127,7 @@ const Game=(()=>{
     $('zoomOut').disabled=W.view.zoom===1;$('zoomIn').disabled=W.view.zoom===3;forced=true;
   }
   function photo(){
+    cancelRear();if(clips.active)clips.stop();
     if(dialog.open)close();
     const active=W.view.photo=!W.view.photo;
     release();lastTap=null;hideTip();
@@ -137,11 +145,63 @@ const Game=(()=>{
       a.download='Nan-City-'+Date.now()+'.png';a.click();
     }catch{note('บันทึกภาพไม่ได้ กรุณาลองอีกครั้ง')}
   }
+  function trips(){
+    const cards=NanTours.list(G);
+    panel('trips','ทริปชมเมือง','<p>เลือกทริปเพื่อย้ายไปต้นทางและ'+(M.mode==='walk'?'เดิน':'ปั่น')+'อัตโนมัติ หยุดหรือเลี้ยวเองได้ทุกเมื่อ</p><div class="rides">'+
+      cards.map(r=>'<button data-trip="'+r.id+'"><canvas aria-hidden="true"></canvas><span><strong>'+r.name+
+        '</strong><span>'+r.label+'</span><b>'+length(r.total)+' · ราว '+NanTours.time(r.total,M.mode)+'</b></span></button>').join('')+
+      '</div><a class="routeCredit" target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>');
+    const buttons=Array.from(content.querySelectorAll('[data-trip]'));
+    redrawTrips=()=>buttons.forEach((b,i)=>NanTours.chart(b.querySelector('canvas'),G,cards[i].points));
+    redrawTrips();
+    buttons.forEach((b,i)=>b.onclick=()=>{
+      const r=cards[i];
+      close();hideTip();release();lastTap=null;M.warp(r.start);M.go(r.target);
+      W.settle();forced=true;note(r.name+' • '+length(r.total));
+    });
+  }
+  function clipPanel(){
+    if(clips.active){clips.finish();return}
+    if(!clips.supported){
+      panel('clip','บันทึกคลิป','<p>เบราว์เซอร์นี้ไม่รองรับการอัดวิดีโอจากภาพเกม ใช้โหมดถ่ายภาพเพื่อบันทึก PNG แทนได้</p><button class="primary" id="still">ถ่ายภาพวิว</button>');
+      $('still').onclick=photo;return;
+    }
+    panel('clip','คลิปปั่นเที่ยว',
+      (clips.url?'<video playsinline controls muted aria-label="ตัวอย่างคลิป"></video><button id="saveClip" class="primary">ดาวน์โหลดคลิป</button>':'')+
+      '<p>อัดเฉพาะภาพในเกม สูงสุด 20 วินาที ไม่มีเสียงและปุ่มบนจอ เปิดเมนูหรือสลับหน้าจอจะหยุดอัด</p>'+
+      '<p>เก็บคลิปล่าสุดไว้ชั่วคราวจนกว่าจะอัดใหม่หรือปิดหน้าเกม</p>'+
+      '<button id="startClip" class="'+(clips.url?'':'primary')+'">'+(clips.url?'อัดใหม่แทนคลิปล่าสุด':'เริ่มบันทึกคลิป')+'</button>');
+    if(clips.url){
+      content.querySelector('video').src=clips.url;$('saveClip').onclick=clips.save;
+    }
+    $('startClip').onclick=()=>{
+      close();hideTip();
+      if(!clips.start())note('เครื่องนี้อัดคลิปไม่ได้ ลองใช้โหมดถ่ายภาพ');
+      else forced=true;
+    };
+  }
+  function rear(value){
+    if(W.view.rear===value)return;
+    W.view.rear=value;forced=true;
+    $('game').dataset.rear=String(value);
+  }
+  function cancelRear(){
+    clearTimeout(lookTimer);rear(false);
+  }
   function menu(){
     const items=[
+      ['bike','ทริปชมเมือง',trips],['camera',clips.url?'ดูคลิป / อัดใหม่':'บันทึกคลิป',clipPanel],
       ['person','ตัวละคร • '+players.get(who),pick],['map','แผนที่และเส้นทาง',()=>mapDialog('ride')],
       [M.mode==='ride'?'walk':'bike',M.mode==='ride'?'เปลี่ยนเป็นเดิน':'เปลี่ยนเป็นปั่น',()=>{M.stop();M.mode=M.mode==='ride'?'walk':'ride';W.settle();close();note(M.mode==='ride'?'ปั่นจักรยาน':'เดินเล่น')}],
       ['camera','ถ่ายภาพวิว',photo],
+      ['warp','ชมย่านเรือนไม้',()=>{
+        // A viewpoint on the existing carriageway, not another visit target.
+        close();
+        const loc=G.snap([398,-280],103762029);
+        if(!loc){note('ไม่พบจุดชมเรือนไม้บนถนน');return}
+        hideTip();warp(loc);
+        W.view.pan=L.angle(Math.atan2(18,-14)-L.yaw(loc));W.view.pitch=-.24;
+      }],
       ['water',W.view.wet?'เปลี่ยนเป็นถนนแห้ง':'ลองถนนหลังฝน',wet],
       ['expand','กราฟิก • '+profiles[quality],graphics],
       ['sound',sound?'ปิดเสียง':'เปิดเสียง',()=>{sound=!sound;save();close();music()}],
@@ -252,10 +312,23 @@ const Game=(()=>{
     dialog.oncancel=e=>{e.preventDefault();close()};
     dialog.onclick=e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();
       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()};
-    window.addEventListener('resize',()=>{forced=true;submap?.refresh()});
+    window.addEventListener('resize',()=>{forced=true;submap?.refresh();redrawTrips?.();clips.stop()});
+    const cam=$('cam');
+    cam.oncontextmenu=e=>e.preventDefault();
+    cam.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      cancelRear();suppressCam=false;cam.setPointerCapture(e.pointerId);
+      lookTimer=setTimeout(()=>{suppressCam=true;rear(true)},310);
+    };
+    cam.onpointerup=cam.onpointercancel=cam.onlostpointercapture=cancelRear;
+    cam.onclick=e=>{
+      cam.blur();
+      if(e.detail&&suppressCam){suppressCam=false;return}
+      camera();
+    };
     const canvas=$('street');
     canvas.onpointerdown=e=>{
-      if(cover||pointer)return;
+      if(cover||pointer||W.view.rear)return;
       canvas.setPointerCapture(e.pointerId);
       pointer={x:e.clientX,y:e.clientY,a:W.view.pan,b:W.view.pitch,id:e.pointerId};W.view.looking=true;
     };
@@ -271,21 +344,21 @@ const Game=(()=>{
     };
     canvas.onpointercancel=()=>{W.view.looking=false;pointer=null};
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden)release();last=performance.now();forced=true;
+      if(document.hidden){release();cancelRear();clips.stop()}last=performance.now();forced=true;
       if(sound)GameSound.hush(document.hidden||dialog.open);
     });
-    window.addEventListener('blur',release);
+    window.addEventListener('blur',()=>{release();cancelRear()});
     window.addEventListener('keydown',e=>{
       if(e.ctrlKey||e.altKey||e.metaKey||dialog.open)return;
       if(cover){if(e.key==='Enter'&&document.activeElement===document.body)play();return}
       if(['Enter',' '].includes(e.key)&&document.activeElement.tagName==='BUTTON')return;
       const f=W.view.photo?{KeyP:photo,Escape:photo,Equal:clicks.zoomIn,NumpadAdd:clicks.zoomIn,
         Minus:clicks.zoomOut,NumpadSubtract:clicks.zoomOut,Enter:shoot,Space:shoot}[e.code]:
-        {KeyP:photo,KeyR:wet,KeyW:hold,ArrowUp:hold,KeyA:clicks.left,ArrowLeft:clicks.left,KeyD:clicks.right,ArrowRight:clicks.right,
+        {KeyP:photo,KeyK:clipPanel,KeyV:()=>rear(true),KeyR:wet,KeyW:hold,ArrowUp:hold,KeyA:clicks.left,ArrowLeft:clicks.left,KeyD:clicks.right,ArrowRight:clicks.right,
         KeyS:stop,Space:stop,ArrowDown:stop,KeyC:camera,KeyT:changeTime,KeyM:clicks.mini,KeyU:reverse,Escape:menu}[e.code];
       if(f){e.preventDefault();if(!e.repeat)f()}
     });
-    window.addEventListener('keyup',e=>{if(e.code==='KeyW'||e.code==='ArrowUp')release()});
+    window.addEventListener('keyup',e=>{if(e.code==='KeyV')rear(false);if(e.code==='KeyW'||e.code==='ArrowUp')release()});
   }
   function hold(){if(!M.active)pedal();M.boost=true;manual=true}
   function release(){if(manual){M.boost=false;manual=false}}
@@ -297,15 +370,17 @@ const Game=(()=>{
   function poll(dt){
     const pad=gamepad();
     if(!pad){
-      if(connected){previous={};connected=false;document.body.classList.remove('joy');padHeld=false;release();if(padLooking)W.view.looking=false;padLooking=false}
+      if(connected){if(previous.look)rear(false);previous={};connected=false;document.body.classList.remove('joy');padHeld=false;release();if(padLooking)W.view.looking=false;padLooking=false}
       return;
     }
     connected=true;document.body.classList.add('joy');
     const btn=n=>!!pad.buttons[n]?.pressed||pad.buttons[n]?.value>.4;
     const x=pad.axes[0]||0,y=pad.axes[1]||0;
-    const now={ok:btn(0),back:btn(1),map:btn(2),cam:btn(3),rev:btn(4),time:btn(5),stop:btn(6),go:btn(7)||y<-.66,
+    const now={look:btn(11),ok:btn(0),back:btn(1),map:btn(2),cam:btn(3),rev:btn(4),time:btn(5),stop:btn(6),go:btn(7)||y<-.66,
       start:btn(9),up:btn(12)||y<-.55,down:btn(13)||y>.55,left:btn(14)||x<-.55,right:btn(15)||x>.55};
     const hit=k=>now[k]&&!previous[k];
+    if(previous.look&&!now.look)rear(false);
+    if(!dialog.open&&!cover&&!W.view.photo&&hit('look'))rear(true);
     if(dialog.open||cover){
       const scope=dialog.open?dialog:$('home');
       const buttons=Array.from(scope.querySelectorAll('button:not(:disabled)')).filter(b=>b.getClientRects().length);
@@ -347,6 +422,8 @@ const Game=(()=>{
     const p=L.xy(M.loc),spot=nearest(p);
     $('here').textContent=spot?placeName(spot):roadName(M.loc);
     $('status').textContent=(M.goal?length(M.remaining)+' • ':'')+'ผ่าน '+seen.size+'/'+G.places.length+' แห่ง';
+    const cue=NanTours.next(M,G);
+    $('nextTurn').hidden=!cue;$('nextTurn').textContent=cue;
     $('speed').textContent=Math.round(M.speed*3.6);$('trip').textContent=(M.meters/1000).toFixed(2)+' กม.';
     $('game').dataset.camera=W.view.first?'first':'third';
     const k=M.active?(M.boost?'ผ่อน':'เร่ง'):(M.mode==='walk'?'เดิน':'ปั่น');
@@ -358,13 +435,17 @@ const Game=(()=>{
     lastRadar=t;
   }
 
+  let lastClipFrame=0;
   function frame(ms){
     const dt=Math.max(0,Math.min(.2,(ms-last)/1000)),t=ms/1000;last=ms;
     poll(dt);
     if(!dialog.open&&!document.hidden){
       if(!W.view.photo){W.adapt(dt);M.tick(dt)}
-      if(forced||pointer||!W.view.photo&&(M.active||Math.abs(L.angle(L.yaw(M.loc)-W.view.yaw))>.01)){
-        W.draw(W.view.photo?0:dt,t);if(!W.view.photo)hud(t);forced=false;
+      if(forced||pointer||clips.active&&t-lastClipFrame>.15||!W.view.photo&&(M.active||Math.abs(L.angle(L.yaw(M.loc)-W.view.yaw))>.01)){
+        W.draw(W.view.photo?0:dt,t);
+        if(clips.active){clips.frame(ms);lastClipFrame=t}
+        if(!W.view.photo)hud(t);
+        forced=false;
       }
     }
     requestAnimationFrame(frame);
@@ -377,6 +458,10 @@ const Game=(()=>{
     M.warp(s.loc);
     await Promise.all([Chibi.need([who]),document.fonts.load('700 22px Mali','เมืองน่าน')]);W=GameWorld.load($('street'),G,M,quality);
     W.view.wet=prefs.wet===true;
+    clips=NanClips.create($('street'),$('recording'),ok=>{
+      if(ok&&!dialog.open&&!cover&&!W.view.photo&&!document.hidden){clipPanel();return}
+      if(!dialog.open)note(ok?'ดูคลิปได้ในเมนู':'อัดคลิปไม่สำเร็จ');
+    });
     W.avatar(who);wire();home();W.draw(.016,0);
     forced=false;$('play').disabled=false;$('loading').hidden=true;last=performance.now();requestAnimationFrame(frame);
   }
